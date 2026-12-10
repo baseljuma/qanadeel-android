@@ -1,0 +1,63 @@
+name: Build Android
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEY: ${{ secrets.KEYSTORE_ENC != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -q android-project.zip -d app
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '21' }
+      - uses: android-actions/setup-android@v3
+      - name: Install and sync
+        working-directory: app
+        run: |
+          npm ci
+          npx cap sync android
+      - name: Prepare signing key
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEYSTORE_ENC: ${{ secrets.KEYSTORE_ENC }}
+        run: |
+          if [ -z "$STORE_PASSWORD" ]; then echo "::error::Add the STORE_PASSWORD secret first"; exit 1; fi
+          if [ "$HAS_KEY" = "true" ]; then
+            echo "$KEYSTORE_ENC" | base64 -d | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:STORE_PASSWORD -out $RUNNER_TEMP/upload.jks
+          else
+            keytool -genkeypair -noprompt -keystore $RUNNER_TEMP/upload.jks -alias qanadeel -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$STORE_PASSWORD" -keypass "$STORE_PASSWORD" -dname "CN=Basel Jumaa, O=Qanadeel, C=IL"
+            mkdir -p newkey
+            openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:STORE_PASSWORD -in $RUNNER_TEMP/upload.jks | base64 -w0 > newkey/KEYSTORE_ENC.txt
+          fi
+      - name: Build signed AAB and APK
+        working-directory: app/android
+        env:
+          QND_KEYSTORE: ${{ runner.temp }}/upload.jks
+          QND_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          QND_KEY_ALIAS: qanadeel
+          QND_KEY_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk $GITHUB_WORKSPACE/qanadeel.apk
+          cp app/build/outputs/bundle/release/app-release.aab $GITHUB_WORKSPACE/qanadeel.aab
+      - name: Save the encrypted signing key (first run only)
+        if: env.HAS_KEY != 'true'
+        uses: actions/upload-artifact@v4
+        with: { name: encrypted-signing-key, path: newkey/KEYSTORE_ENC.txt, retention-days: 7 }
+      - uses: actions/upload-artifact@v4
+        with: { name: qanadeel-android, path: "qanadeel.apk\nqanadeel.aab" }
+      - name: Publish APK as a GitHub Release
+        if: env.HAS_KEY == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.1.0
+          name: قناديل الختمة 1.1.0
+          body: "نزّل ملف qanadeel.apk وثبّته على هاتف أندرويد (اسمح بتثبيت التطبيقات من هذا المصدر عند السؤال)."
+          files: qanadeel.apk
