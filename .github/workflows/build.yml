@@ -8,6 +8,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_KEY: ${{ secrets.KEYSTORE_ENC != '' }}
+      VERSION_CODE: 3
+      VERSION_NAME: 1.1.0
     steps:
       - uses: actions/checkout@v4
       - run: unzip -q android-project.zip -d app
@@ -15,11 +17,16 @@ jobs:
         with: { node-version: '24' }
       - uses: actions/setup-java@v4
         with: { distribution: 'temurin', java-version: '21' }
-      - run: echo "SDK=$ANDROID_HOME"
-      - name: Install and sync
+      - name: Install, regenerate Android platform, sync
         working-directory: app
         run: |
           npm ci
+          mv android android_old
+          npx cap add android
+          rm -rf android/app/src/main/res
+          cp -r android_old/app/src/main/res android/app/src/main/res
+          sed -i -E "s/versionCode [0-9]+/versionCode $VERSION_CODE/; s/versionName \"[^\"]*\"/versionName \"$VERSION_NAME\"/" android/app/build.gradle
+          grep -E "versionCode|versionName|applicationId" android/app/build.gradle
           npx cap sync android
       - name: Prepare signing key
         env:
@@ -38,13 +45,15 @@ jobs:
       - name: Build signed AAB and APK
         working-directory: app/android
         env:
-          QND_KEYSTORE: ${{ runner.temp }}/upload.jks
-          QND_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          QND_KEY_ALIAS: qanadeel
-          QND_KEY_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SP: ${{ secrets.STORE_PASSWORD }}
         run: |
-          chmod +x gradlew; sed -i 's/for (def func : cdvPluginPostBuildExtras)/for (def func : (project.findProperty("cdvPluginPostBuildExtras") ?: []))/' capacitor-cordova-android-plugins/build.gradle; grep -n findProperty capacitor-cordova-android-plugins/build.gradle
-          ./gradlew bundleRelease assembleRelease --no-daemon
+          chmod +x gradlew
+          ./gradlew bundleRelease assembleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file=$RUNNER_TEMP/upload.jks \
+            -Pandroid.injected.signing.store.password="$SP" \
+            -Pandroid.injected.signing.key.alias=qanadeel \
+            -Pandroid.injected.signing.key.password="$SP"
+          ls -la app/build/outputs/apk/release app/build/outputs/bundle/release
           cp app/build/outputs/apk/release/app-release.apk $GITHUB_WORKSPACE/qanadeel.apk
           cp app/build/outputs/bundle/release/app-release.aab $GITHUB_WORKSPACE/qanadeel.aab
       - name: Save the encrypted signing key (first run only)
