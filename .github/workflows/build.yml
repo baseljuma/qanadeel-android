@@ -8,11 +8,13 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_KEY: ${{ secrets.KEYSTORE_ENC != '' }}
-      VERSION_CODE: 3
-      VERSION_NAME: 1.1.0
+      VERSION_CODE: 4
+      VERSION_NAME: 1.1.1
     steps:
       - uses: actions/checkout@v4
       - run: unzip -q android-project.zip -d app
+      - name: Security patch (input sanitizer + CSP)
+        run: python3 patch_www.py app/www/index.html
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - uses: actions/setup-java@v4
@@ -66,7 +68,7 @@ jobs:
         if: env.HAS_KEY == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0
-          name: قناديل الختمة 1.1.0
+          tag_name: v1.1.1
+          name: قناديل الختمة 1.1.1
           body: "نزّل ملف qanadeel.apk وثبّته على هاتف أندرويد (اسمح بتثبيت التطبيقات من هذا المصدر عند السؤال)."
           files: qanadeel.apk
