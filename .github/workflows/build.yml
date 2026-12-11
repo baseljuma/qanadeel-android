@@ -43,7 +43,7 @@ jobs:
           QND_KEY_ALIAS: qanadeel
           QND_KEY_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         run: |
-          chmod +x gradlew
+          chmod +x gradlew; F=capacitor-cordova-android-plugins/cordova.variables.gradle; cat $F || true; sed -n '50,60p' capacitor-cordova-android-plugins/build.gradle; grep -q cdvPluginPostBuildExtras $F || echo 'ext.cdvPluginPostBuildExtras = []' >> $F
           ./gradlew bundleRelease assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk $GITHUB_WORKSPACE/qanadeel.apk
           cp app/build/outputs/bundle/release/app-release.aab $GITHUB_WORKSPACE/qanadeel.aab
