@@ -8,8 +8,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_KEY: ${{ secrets.KEYSTORE_ENC != '' }}
-      VERSION_CODE: 4
-      VERSION_NAME: 1.1.1
+      VERSION_CODE: 5
+      VERSION_NAME: 1.2.0
     steps:
       - uses: actions/checkout@v4
       - run: unzip -q android-project.zip -d app
@@ -68,7 +68,7 @@ jobs:
         if: env.HAS_KEY == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.1
-          name: قناديل الختمة 1.1.1
+          tag_name: v1.2.0
+          name: قناديل الختمة 1.2.0
           body: "نزّل ملف qanadeel.apk وثبّته على هاتف أندرويد (اسمح بتثبيت التطبيقات من هذا المصدر عند السؤال)."
           files: qanadeel.apk
